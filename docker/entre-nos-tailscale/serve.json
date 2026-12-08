@@ -1,17 +1,23 @@
 {
   "TCP": {
+    "443": {
+      "HTTPS": true
+    },
     "80": {
       "HTTP": true
     }
   },
   "Web": {
-    "entre-nos:80": {
+    "entre-nos.tailb01e14.ts.net:443": {
       "Handlers": {
         "/": {
           "Proxy": "http://entre-nos-app:3001"
         },
         "/api": {
           "Proxy": "http://entre-nos-server:8000"
+        },
+        "/auth/v1": {
+          "Proxy": "http://gotrue:9999"
         }
       }
     },
@@ -22,6 +28,22 @@
         },
         "/api": {
           "Proxy": "http://entre-nos-server:8000"
+        },
+        "/auth/v1": {
+          "Proxy": "http://gotrue:9999"
+        }
+      }
+    },
+    "entre-nos:80": {
+      "Handlers": {
+        "/": {
+          "Proxy": "http://entre-nos-app:3001"
+        },
+        "/api": {
+          "Proxy": "http://entre-nos-server:8000"
+        },
+        "/auth/v1": {
+          "Proxy": "http://gotrue:9999"
         }
       }
     }

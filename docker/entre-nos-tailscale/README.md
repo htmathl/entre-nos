@@ -18,10 +18,12 @@ O arquivo [`serve.json`](./serve.json) mapeia as requisições que chegam na Tai
 
 | Rota Tailscale | Destino Interno | Serviço |
 |---|---|---|
-| `http://entre-nos/` | `http://entre-nos-app:3001` | **Frontend (Next.js)** |
-| `http://entre-nos/api/` | `http://entre-nos-server:8000` | **Backend (FastAPI)** |
+| `https://entre-nos.tailb01e14.ts.net/` | `http://entre-nos-app:3001` | **Frontend (Next.js)** |
+| `https://entre-nos.tailb01e14.ts.net/api/` | `http://entre-nos-server:8000` | **Backend (FastAPI)** |
+| `https://entre-nos.tailb01e14.ts.net/auth/v1/` | `http://gotrue:9999` | **Auth (GoTrue/Supabase)** |
 
-Ambos respondem sob o mesmo domínio (`http://entre-nos`), eliminando qualquer problema de CORS entre front e back.
+*Nota: Portas `80` (HTTP) e os aliases locais `http://entre-nos/` continuam configurados como fallback.*
+Todos respondem sob a mesma origem HTTPS (`https://entre-nos.tailb01e14.ts.net`), eliminando problemas de CORS e viabilizando a instalação como **PWA** nos celulares.
 
 ---
 
