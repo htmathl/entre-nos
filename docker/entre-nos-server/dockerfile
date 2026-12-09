@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.14-slim
     
 # 1. Copia o binário oficial do uv para dentro da imagem
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
@@ -10,8 +10,8 @@ ENV PATH="/venv/bin:$PATH"
 
 WORKDIR /app
     
-# 3. Copia apenas arquivos de dependência primeiro (cache rápido do Docker)
-COPY pyproject.toml uv.lock ./
+# 3. Copia apenas arquivos de dependência e versão Python primeiro (cache rápido do Docker)
+COPY pyproject.toml uv.lock .python-version ./
 
 # 4. Instala todas as dependências no /venv
 RUN uv sync --frozen --no-install-project

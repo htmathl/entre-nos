@@ -18,6 +18,9 @@
         },
         "/auth/v1": {
           "Proxy": "http://gotrue:9999"
+        },
+        "/realtime/v1": {
+          "Proxy": "http://realtime:4000/socket"
         }
       }
     },
@@ -31,6 +34,9 @@
         },
         "/auth/v1": {
           "Proxy": "http://gotrue:9999"
+        },
+        "/realtime/v1": {
+          "Proxy": "http://realtime:4000/socket"
         }
       }
     },
@@ -44,6 +50,9 @@
         },
         "/auth/v1": {
           "Proxy": "http://gotrue:9999"
+        },
+        "/realtime/v1": {
+          "Proxy": "http://realtime:4000/socket"
         }
       }
     }

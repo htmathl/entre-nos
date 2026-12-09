@@ -156,6 +156,7 @@ services:
       RLIMIT_NOFILE: "10000"
       APP_NAME: realtime
       SEED_SELF_HOST: "true"
+      SELF_HOST_TENANT_NAME: entre-nos
       RUN_JANITOR: "true"
       DISABLE_HEALTHCHECK_LOGGING: "true"
     ports:
