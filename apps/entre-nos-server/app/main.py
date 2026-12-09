@@ -1,7 +1,9 @@
 from fastapi import FastAPI, Request, Depends, HTTPException, status
+from fastapi.responses import JSONResponse
 import asyncpg
 from app.core.database import lifespan
 from app.core.security import get_current_user, get_db, CurrentUser
+from app.routers import financeiro
 
 app = FastAPI(
     title="entre-nós API",
@@ -9,6 +11,16 @@ app = FastAPI(
     description="API do app privado do casal (módulo financeiro)",
     lifespan=lifespan,
 )
+
+app.include_router(financeiro.router)
+
+
+@app.exception_handler(asyncpg.InsufficientPrivilegeError)
+async def rls_exception_handler(_: Request, __: asyncpg.InsufficientPrivilegeError):
+    return JSONResponse(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Acesso negado pelo RLS: cadastre seu usuário em nucleo.pessoa antes de gravar dados.",
+    )
 
 @app.get("/health")
 def healthcheck():
