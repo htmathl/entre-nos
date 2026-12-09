@@ -17,6 +17,8 @@ services:
       - PORT=3001
       - CI=true
       - WATCHPACK_POLLING=true
+      - GOTRUE_INTERNAL_URL=http://gotrue:9999
+      - API_INTERNAL_URL=http://entre-nos-server:8000
 
 volumes:
   app-node-modules:

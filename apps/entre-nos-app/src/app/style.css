@@ -73,8 +73,26 @@
   box-shadow: 3px 3px 0px 0px #fff433;
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
   opacity: .9;
+}
+
+.btn:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.form_error {
+  width: 290px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 2px solid #ff6b6b;
+  border-radius: 4px;
+  background-color: rgba(255, 107, 107, 0.14);
+  color: #ffd6d6;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
 }
 
 .link {
