@@ -1,4 +1,5 @@
 docs/draft/
+projetos_que_falei/
 
 # Nunca subir arquivos .env (em qualquer subpasta)
 **/.env

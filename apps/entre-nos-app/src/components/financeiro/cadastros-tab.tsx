@@ -7,6 +7,7 @@ import {
   type Bandeira,
   type Cartao,
   type Categoria,
+  type Pessoa,
   BANCO_LABELS,
   BANDEIRA_LABELS,
   financeiroApi,
@@ -24,6 +25,8 @@ import {
 interface CadastrosTabProps {
   categorias: Categoria[];
   cartoes: Cartao[];
+  pessoas: Pessoa[];
+  defaultPessoaId: string;
   onChanged: () => Promise<void>;
   onError: (msg: string) => void;
 }
@@ -31,6 +34,8 @@ interface CadastrosTabProps {
 export function CadastrosTab({
   categorias,
   cartoes,
+  pessoas,
+  defaultPessoaId,
   onChanged,
   onError,
 }: CadastrosTabProps) {
@@ -40,7 +45,10 @@ export function CadastrosTab({
   const [cartaoNome, setCartaoNome] = useState("");
   const [cartaoBanco, setCartaoBanco] = useState<Banco>("itau");
   const [cartaoBandeira, setCartaoBandeira] = useState<string>("mastercard");
+  const [cartaoPessoa, setCartaoPessoa] = useState<string | null>(null);
   const [cartaoSaving, setCartaoSaving] = useState(false);
+
+  const effectiveCartaoPessoa = cartaoPessoa !== null ? cartaoPessoa : defaultPessoaId;
 
   const handleAddCat = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,6 +84,7 @@ export function CadastrosTab({
         nome_cartao: cartaoNome.trim(),
         banco: cartaoBanco,
         bandeira: cartaoBandeira ? (cartaoBandeira as Bandeira) : null,
+        fk_id_pessoa: effectiveCartaoPessoa || null,
       });
       setCartaoNome("");
       await onChanged();
@@ -202,10 +211,28 @@ export function CadastrosTab({
                 ))}
               </select>
             </div>
-            <div className="flex items-end">
+            <div>
+              <label className={NEO_LABEL} htmlFor="card-pessoa">
+                Dono
+              </label>
+              <select
+                id="card-pessoa"
+                className={NEO_SELECT}
+                value={effectiveCartaoPessoa}
+                onChange={(e) => setCartaoPessoa(e.target.value)}
+              >
+                {pessoas.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.apelido}
+                  </option>
+                ))}
+                <option value="">Compartilhado (Casal)</option>
+              </select>
+            </div>
+            <div className="sm:col-span-3 flex justify-end">
               <button
                 type="submit"
-                className={`${NEO_BTN_PRIMARY} w-full`}
+                className={NEO_BTN_PRIMARY}
                 disabled={cartaoSaving}
               >
                 <Plus className="size-4" />
@@ -233,6 +260,8 @@ export function CadastrosTab({
                     <span className="ml-2 text-xs text-[#fff8e7]/65">
                       {BANCO_LABELS[c.banco]}
                       {c.bandeira ? ` • ${BANDEIRA_LABELS[c.bandeira]}` : ""}
+                      {" • "}
+                      {c.pessoa_apelido ?? "Casal"}
                     </span>
                   </div>
                   <button

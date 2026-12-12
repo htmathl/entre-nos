@@ -26,6 +26,8 @@ export interface Cartao {
   nome_cartao: string;
   banco: Banco;
   bandeira: Bandeira | null;
+  fk_id_pessoa: string | null;
+  pessoa_apelido: string | null;
 }
 
 export interface Despesa {
@@ -177,6 +179,7 @@ export interface Reserva {
   nome: string;
   banco: Banco;
   meta: string | null;
+  compartilhada: boolean;
   fk_id_pessoa: string;
   pessoa_apelido: string;
   total_guardado: string;
@@ -187,6 +190,7 @@ export interface ReservaCreatePayload {
   nome: string;
   banco: Banco;
   meta: number | null;
+  compartilhada: boolean;
   fk_id_pessoa: string | null;
 }
 
@@ -343,7 +347,8 @@ function buildQuery(params: Record<string, string | number | null | undefined>):
 export const financeiroApi = {
   listPessoas: () => apiRequest<Pessoa[]>("/pessoas"),
   getCambio: () => apiRequest<Cotacao[]>("/cambio"),
-  getResumo: (mes: string) => apiRequest<ResumoMensal>(`/resumo${buildQuery({ mes })}`),
+  getResumo: (mes: string, pessoa_id?: string | null) =>
+    apiRequest<ResumoMensal>(`/resumo${buildQuery({ mes, pessoa_id })}`),
 
   listCategorias: () => apiRequest<Categoria[]>("/categorias"),
   createCategoria: (nome_categoria: string) =>
@@ -354,8 +359,14 @@ export const financeiroApi = {
   deleteCategoria: (id: number) =>
     apiRequest<void>(`/categorias/${id}`, { method: "DELETE" }),
 
-  listCartoes: () => apiRequest<Cartao[]>("/cartoes"),
-  createCartao: (payload: { nome_cartao: string; banco: Banco; bandeira: Bandeira | null }) =>
+  listCartoes: (pessoa_id?: string | null) =>
+    apiRequest<Cartao[]>(`/cartoes${buildQuery({ pessoa_id })}`),
+  createCartao: (payload: {
+    nome_cartao: string;
+    banco: Banco;
+    bandeira: Bandeira | null;
+    fk_id_pessoa: string | null;
+  }) =>
     apiRequest<Cartao>("/cartoes", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -403,7 +414,8 @@ export const financeiroApi = {
   deleteEntrada: (id: number) =>
     apiRequest<void>(`/entradas/${id}`, { method: "DELETE" }),
 
-  listSalarios: () => apiRequest<Salario[]>("/salarios"),
+  listSalarios: (pessoa_id?: string | null) =>
+    apiRequest<Salario[]>(`/salarios${buildQuery({ pessoa_id })}`),
   simularSalario: (payload: SalarioSimulacaoPayload) =>
     apiRequest<SalarioCalculo>("/salarios/simular", {
       method: "POST",
@@ -422,7 +434,8 @@ export const financeiroApi = {
   deleteSalario: (id: number) =>
     apiRequest<void>(`/salarios/${id}`, { method: "DELETE" }),
 
-  listReservas: () => apiRequest<Reserva[]>("/reservas"),
+  listReservas: (pessoa_id?: string | null) =>
+    apiRequest<Reserva[]>(`/reservas${buildQuery({ pessoa_id })}`),
   createReserva: (payload: ReservaCreatePayload) =>
     apiRequest<Reserva>("/reservas", {
       method: "POST",
@@ -431,8 +444,11 @@ export const financeiroApi = {
   deleteReserva: (id: number) =>
     apiRequest<void>(`/reservas/${id}`, { method: "DELETE" }),
 
-  listAportes: (filters: { mes?: string; reserva_id?: number | null }) =>
-    apiRequest<Aporte[]>(`/aportes${buildQuery(filters)}`),
+  listAportes: (filters: {
+    mes?: string;
+    reserva_id?: number | null;
+    pessoa_id?: string | null;
+  }) => apiRequest<Aporte[]>(`/aportes${buildQuery(filters)}`),
   createAporte: (payload: AporteCreatePayload) =>
     apiRequest<Aporte>("/aportes", {
       method: "POST",

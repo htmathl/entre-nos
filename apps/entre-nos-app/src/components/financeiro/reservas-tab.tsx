@@ -50,6 +50,8 @@ export function ReservasTab({
   const [resNome, setResNome] = useState("");
   const [resBanco, setResBanco] = useState<Banco>("itau");
   const [resMeta, setResMeta] = useState("");
+  const [resCompartilhada, setResCompartilhada] = useState(false);
+  const [resPessoa, setResPessoa] = useState<string | null>(null);
   const [resSaving, setResSaving] = useState(false);
 
   const [apReservaId, setApReservaId] = useState("");
@@ -57,8 +59,11 @@ export function ReservasTab({
   const [apData, setApData] = useState(todayISO());
   const [apStatus, setApStatus] = useState<StatusAporte>("planejado");
   const [apRec, setApRec] = useState<Recorrencia>("mensal");
-  const [apPessoa, setApPessoa] = useState(currentUserId);
+  const [apPessoa, setApPessoa] = useState<string | null>(null);
   const [apSaving, setApSaving] = useState(false);
+
+  const effectiveResPessoa = resPessoa ?? currentUserId;
+  const effectiveApPessoa = apPessoa ?? currentUserId;
 
   const handleCreateReserva = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,10 +81,12 @@ export function ReservasTab({
         nome: resNome.trim(),
         banco: resBanco,
         meta: metaNum,
-        fk_id_pessoa: currentUserId,
+        compartilhada: resCompartilhada,
+        fk_id_pessoa: effectiveResPessoa,
       });
       setResNome("");
       setResMeta("");
+      setResCompartilhada(false);
       await onChanged();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Erro ao criar reserva.");
@@ -116,7 +123,7 @@ export function ReservasTab({
         recorrencia: apRec,
         status: apStatus,
         data_realizacao: apStatus === "guardado" ? todayISO() : null,
-        fk_id_pessoa: apPessoa || currentUserId,
+        fk_id_pessoa: effectiveApPessoa,
       });
       setApValor("");
       await onChanged();
@@ -164,9 +171,16 @@ export function ReservasTab({
             <div key={r.id} className={NEO_CARD}>
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-base font-black text-[#fff8e7]">{r.nome}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-black text-[#fff8e7]">{r.nome}</h3>
+                    {r.compartilhada ? (
+                      <span className="rounded border border-[#fff433]/60 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-[#fff433]">
+                        Casal
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="text-xs text-[#fff8e7]/65">
-                    {BANCO_LABELS[r.banco]} • {r.pessoa_apelido}
+                    {BANCO_LABELS[r.banco]} • {r.compartilhada ? `criada por ${r.pessoa_apelido}` : r.pessoa_apelido}
                   </p>
                 </div>
                 <button
@@ -258,6 +272,33 @@ export function ReservasTab({
                 value={resMeta}
                 onChange={(e) => setResMeta(e.target.value)}
               />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={NEO_LABEL} htmlFor="res-pessoa">
+                Responsável
+              </label>
+              <select
+                id="res-pessoa"
+                className={NEO_SELECT}
+                value={effectiveResPessoa}
+                onChange={(e) => setResPessoa(e.target.value)}
+              >
+                {pessoas.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.apelido}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#fff8e7]/85">
+                <input
+                  type="checkbox"
+                  checked={resCompartilhada}
+                  onChange={(e) => setResCompartilhada(e.target.checked)}
+                />
+                Reserva compartilhada (do casal — aparece para ambos)
+              </label>
             </div>
           </div>
           <div className="mt-4 flex justify-end">
@@ -367,7 +408,7 @@ export function ReservasTab({
               <select
                 id="ap-pessoa"
                 className={NEO_SELECT}
-                value={apPessoa}
+                value={effectiveApPessoa}
                 onChange={(e) => setApPessoa(e.target.value)}
               >
                 {pessoas.map((p) => (

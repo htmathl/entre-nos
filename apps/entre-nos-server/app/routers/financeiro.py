@@ -226,12 +226,25 @@ _ENTRADA_SELECT = """
     JOIN nucleo.pessoa p ON p.id = e.fk_id_pessoa
 """
 
+_CARTAO_SELECT = """
+    SELECT
+        c.id,
+        c.nome_cartao,
+        c.banco::text AS banco,
+        c.bandeira::text AS bandeira,
+        c.fk_id_pessoa,
+        p.apelido AS pessoa_apelido
+    FROM financeiro.cartao c
+    LEFT JOIN nucleo.pessoa p ON p.id = c.fk_id_pessoa
+"""
+
 _RESERVA_SELECT = """
     SELECT
         r.id,
         r.nome,
         r.banco::text AS banco,
         r.meta,
+        r.compartilhada,
         r.fk_id_pessoa,
         p.apelido AS pessoa_apelido,
         COALESCE(SUM(CASE WHEN a.status = 'guardado' THEN a.valor ELSE 0 END), 0)::decimal(10,2) AS total_guardado,
@@ -340,10 +353,17 @@ async def deletar_categoria(
 
 
 @router.get("/cartoes", response_model=list[CartaoOut])
-async def listar_cartoes(conn: asyncpg.Connection = Depends(get_db)):
-    rows = await conn.fetch(
-        "SELECT id, nome_cartao, banco::text AS banco, bandeira::text AS bandeira FROM financeiro.cartao ORDER BY nome_cartao;"
-    )
+async def listar_cartoes(
+    pessoa_id: UUID | None = None,
+    conn: asyncpg.Connection = Depends(get_db),
+):
+    if pessoa_id is not None:
+        rows = await conn.fetch(
+            f"{_CARTAO_SELECT} WHERE (c.fk_id_pessoa = $1 OR c.fk_id_pessoa IS NULL) ORDER BY c.nome_cartao;",
+            pessoa_id,
+        )
+    else:
+        rows = await conn.fetch(f"{_CARTAO_SELECT} ORDER BY c.nome_cartao;")
     return [dict(r) for r in rows]
 
 
@@ -352,16 +372,22 @@ async def criar_cartao(
     payload: CartaoCreate,
     conn: asyncpg.Connection = Depends(get_db),
 ):
-    row = await conn.fetchrow(
-        """
-        INSERT INTO financeiro.cartao (nome_cartao, banco, bandeira)
-        VALUES ($1, $2::financeiro.banco, $3::financeiro.bandeira)
-        RETURNING id, nome_cartao, banco::text AS banco, bandeira::text AS bandeira;
-        """,
-        payload.nome_cartao.strip(),
-        payload.banco.value,
-        payload.bandeira.value if payload.bandeira else None,
-    )
+    try:
+        new_id = await conn.fetchval(
+            """
+            INSERT INTO financeiro.cartao (nome_cartao, banco, bandeira, fk_id_pessoa)
+            VALUES ($1, $2::financeiro.banco, $3::financeiro.bandeira, $4)
+            RETURNING id;
+            """,
+            payload.nome_cartao.strip(),
+            payload.banco.value,
+            payload.bandeira.value if payload.bandeira else None,
+            payload.fk_id_pessoa,
+        )
+    except asyncpg.ForeignKeyViolationError as exc:
+        raise _fk_error(exc) from exc
+
+    row = await conn.fetchrow(f"{_CARTAO_SELECT} WHERE c.id = $1;", new_id)
     return dict(row)
 
 
@@ -372,7 +398,7 @@ async def atualizar_cartao(
     conn: asyncpg.Connection = Depends(get_db),
 ):
     current = await conn.fetchrow(
-        "SELECT id, nome_cartao, banco::text AS banco, bandeira::text AS bandeira FROM financeiro.cartao WHERE id = $1;",
+        "SELECT id, nome_cartao, banco::text AS banco, bandeira::text AS bandeira, fk_id_pessoa FROM financeiro.cartao WHERE id = $1;",
         cartao_id,
     )
     if not current:
@@ -384,21 +410,28 @@ async def atualizar_cartao(
     bandeira = (
         payload.bandeira.value if payload.bandeira else None
     ) if "bandeira" in fields else current["bandeira"]
+    pessoa_id = payload.fk_id_pessoa if "fk_id_pessoa" in fields else current["fk_id_pessoa"]
 
-    row = await conn.fetchrow(
-        """
-        UPDATE financeiro.cartao
-        SET nome_cartao = $1,
-            banco = $2::financeiro.banco,
-            bandeira = $3::financeiro.bandeira
-        WHERE id = $4
-        RETURNING id, nome_cartao, banco::text AS banco, bandeira::text AS bandeira;
-        """,
-        nome,
-        banco,
-        bandeira,
-        cartao_id,
-    )
+    try:
+        await conn.execute(
+            """
+            UPDATE financeiro.cartao
+            SET nome_cartao = $1,
+                banco = $2::financeiro.banco,
+                bandeira = $3::financeiro.bandeira,
+                fk_id_pessoa = $4
+            WHERE id = $5;
+            """,
+            nome,
+            banco,
+            bandeira,
+            pessoa_id,
+            cartao_id,
+        )
+    except asyncpg.ForeignKeyViolationError as exc:
+        raise _fk_error(exc) from exc
+
+    row = await conn.fetchrow(f"{_CARTAO_SELECT} WHERE c.id = $1;", cartao_id)
     return dict(row)
 
 
@@ -958,10 +991,19 @@ async def deletar_entrada(
 
 
 @router.get("/reservas", response_model=list[ReservaOut])
-async def listar_reservas(conn: asyncpg.Connection = Depends(get_db)):
-    rows = await conn.fetch(
-        f"{_RESERVA_SELECT} GROUP BY r.id, p.apelido ORDER BY r.created_at DESC, r.id DESC;"
-    )
+async def listar_reservas(
+    pessoa_id: UUID | None = None,
+    conn: asyncpg.Connection = Depends(get_db),
+):
+    if pessoa_id is not None:
+        rows = await conn.fetch(
+            f"{_RESERVA_SELECT} WHERE (r.fk_id_pessoa = $1 OR r.compartilhada = true) GROUP BY r.id, p.apelido ORDER BY r.created_at DESC, r.id DESC;",
+            pessoa_id,
+        )
+    else:
+        rows = await conn.fetch(
+            f"{_RESERVA_SELECT} GROUP BY r.id, p.apelido ORDER BY r.created_at DESC, r.id DESC;"
+        )
     return [dict(r) for r in rows]
 
 
@@ -975,13 +1017,14 @@ async def criar_reserva(
     try:
         new_id = await conn.fetchval(
             """
-            INSERT INTO financeiro.reserva (nome, banco, meta, fk_id_pessoa)
-            VALUES ($1, $2::financeiro.banco, $3, $4)
+            INSERT INTO financeiro.reserva (nome, banco, meta, compartilhada, fk_id_pessoa)
+            VALUES ($1, $2::financeiro.banco, $3, $4, $5)
             RETURNING id;
             """,
             payload.nome.strip(),
             payload.banco.value,
             payload.meta,
+            payload.compartilhada,
             pessoa_id,
         )
     except asyncpg.ForeignKeyViolationError as exc:
@@ -1001,7 +1044,7 @@ async def atualizar_reserva(
     conn: asyncpg.Connection = Depends(get_db),
 ):
     current = await conn.fetchrow(
-        "SELECT id, nome, banco::text AS banco, meta, fk_id_pessoa FROM financeiro.reserva WHERE id = $1;",
+        "SELECT id, nome, banco::text AS banco, meta, compartilhada, fk_id_pessoa FROM financeiro.reserva WHERE id = $1;",
         reserva_id,
     )
     if not current:
@@ -1011,18 +1054,20 @@ async def atualizar_reserva(
     nome = payload.nome.strip() if "nome" in fields and payload.nome is not None else current["nome"]
     banco = payload.banco.value if "banco" in fields and payload.banco is not None else current["banco"]
     meta = payload.meta if "meta" in fields else current["meta"]
+    compartilhada = payload.compartilhada if "compartilhada" in fields and payload.compartilhada is not None else current["compartilhada"]
     pessoa_id = payload.fk_id_pessoa if "fk_id_pessoa" in fields and payload.fk_id_pessoa is not None else current["fk_id_pessoa"]
 
     try:
         await conn.execute(
             """
             UPDATE financeiro.reserva
-            SET nome = $1, banco = $2::financeiro.banco, meta = $3, fk_id_pessoa = $4
-            WHERE id = $5;
+            SET nome = $1, banco = $2::financeiro.banco, meta = $3, compartilhada = $4, fk_id_pessoa = $5
+            WHERE id = $6;
             """,
             nome,
             banco,
             meta,
+            compartilhada,
             pessoa_id,
             reserva_id,
         )
@@ -1058,6 +1103,7 @@ async def listar_aportes(
     mes: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
     reserva_id: int | None = None,
     status_aporte: StatusAporte | None = Query(default=None, alias="status"),
+    pessoa_id: UUID | None = None,
     conn: asyncpg.Connection = Depends(get_db),
 ):
     conditions: list[str] = []
@@ -1076,6 +1122,9 @@ async def listar_aportes(
     if status_aporte is not None:
         params.append(status_aporte.value)
         conditions.append(f"a.status = ${len(params)}::financeiro.status_aporte")
+    if pessoa_id is not None:
+        params.append(pessoa_id)
+        conditions.append(f"a.fk_id_pessoa = ${len(params)}")
 
     where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     rows = await conn.fetch(
@@ -1223,8 +1272,17 @@ async def simular_salario(
 
 
 @router.get("/salarios", response_model=list[SalarioOut])
-async def listar_salarios(conn: asyncpg.Connection = Depends(get_db)):
-    rows = await conn.fetch(f"{_SALARIO_SELECT} ORDER BY s.data_inicio DESC, s.id DESC;")
+async def listar_salarios(
+    pessoa_id: UUID | None = None,
+    conn: asyncpg.Connection = Depends(get_db),
+):
+    if pessoa_id is not None:
+        rows = await conn.fetch(
+            f"{_SALARIO_SELECT} WHERE s.fk_id_pessoa = $1 ORDER BY s.data_inicio DESC, s.id DESC;",
+            pessoa_id,
+        )
+    else:
+        rows = await conn.fetch(f"{_SALARIO_SELECT} ORDER BY s.data_inicio DESC, s.id DESC;")
     return [_build_salario_out(r) for r in rows]
 
 
@@ -1384,44 +1442,57 @@ def _to_breakdown(totals: dict[str, Decimal]) -> list[BreakdownItem]:
 @router.get("/resumo", response_model=ResumoMensalOut)
 async def resumo_mensal(
     mes: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    pessoa_id: UUID | None = None,
     conn: asyncpg.Connection = Depends(get_db),
 ):
     periodo, start, end = _month_bounds(mes)
 
+    desp_conds = [_month_filter_sql("d", "data_despesa", 1, 2)]
+    ent_conds = [_month_filter_sql("e", "data_entrada", 1, 2)]
+    sal_conds = ["s.data_inicio < $2", "(s.data_fim IS NULL OR s.data_fim >= $1)"]
+    ap_conds = [
+        "COALESCE(data_realizacao, data_prevista) >= $1",
+        "COALESCE(data_realizacao, data_prevista) < $2",
+    ]
+    params: list[object] = [start, end]
+
+    if pessoa_id is not None:
+        params.append(pessoa_id)
+        p_idx = len(params)
+        desp_conds.append(f"d.fk_id_pessoa = ${p_idx}")
+        ent_conds.append(f"e.fk_id_pessoa = ${p_idx}")
+        sal_conds.append(f"s.fk_id_pessoa = ${p_idx}")
+        ap_conds.append(f"fk_id_pessoa = ${p_idx}")
+
     despesa_rows = await conn.fetch(
-        f"{_DESPESA_SELECT} WHERE {_month_filter_sql('d', 'data_despesa', 1, 2)};",
-        start,
-        end,
+        f"{_DESPESA_SELECT} WHERE {' AND '.join(desp_conds)};",
+        *params,
     )
     despesas_mes = _expand_rows_for_month(despesa_rows, "data_despesa", start, end)
 
     entrada_rows = await conn.fetch(
-        f"{_ENTRADA_SELECT} WHERE {_month_filter_sql('e', 'data_entrada', 1, 2)};",
-        start,
-        end,
+        f"{_ENTRADA_SELECT} WHERE {' AND '.join(ent_conds)};",
+        *params,
     )
     entradas_mes = _expand_rows_for_month(entrada_rows, "data_entrada", start, end)
 
     sal_rows = await conn.fetch(
-        f"{_SALARIO_SELECT} WHERE s.data_inicio < $2 AND (s.data_fim IS NULL OR s.data_fim >= $1);",
-        start,
-        end,
+        f"{_SALARIO_SELECT} WHERE {' AND '.join(sal_conds)};",
+        *params,
     )
     sal_entradas, total_salario_bruto, total_descontos_folha = _expand_salarios_for_month(
         sal_rows, start, end
     )
 
     aporte_totals = await conn.fetchrow(
-        """
+        f"""
         SELECT
             COALESCE(SUM(CASE WHEN status = 'guardado' THEN valor ELSE 0 END), 0)::decimal(10,2) AS guardado,
             COALESCE(SUM(CASE WHEN status = 'planejado' THEN valor ELSE 0 END), 0)::decimal(10,2) AS planejado
         FROM financeiro.aporte
-        WHERE COALESCE(data_realizacao, data_prevista) >= $1
-          AND COALESCE(data_realizacao, data_prevista) < $2;
+        WHERE {' AND '.join(ap_conds)};
         """,
-        start,
-        end,
+        *params,
     )
 
     total_despesas = Decimal("0.00")

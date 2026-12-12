@@ -83,12 +83,14 @@ class CartaoCreate(BaseModel):
     nome_cartao: str = Field(min_length=1, max_length=80)
     banco: Banco
     bandeira: Bandeira | None = None
+    fk_id_pessoa: UUID | None = None
 
 
 class CartaoUpdate(BaseModel):
     nome_cartao: str | None = Field(default=None, min_length=1, max_length=80)
     banco: Banco | None = None
     bandeira: Bandeira | None = None
+    fk_id_pessoa: UUID | None = None
 
 
 class CartaoOut(BaseModel):
@@ -96,6 +98,8 @@ class CartaoOut(BaseModel):
     nome_cartao: str
     banco: Banco
     bandeira: Bandeira | None = None
+    fk_id_pessoa: UUID | None = None
+    pessoa_apelido: str | None = None
 
 
 class DespesaCreate(BaseModel):
@@ -303,6 +307,7 @@ class ReservaCreate(BaseModel):
     nome: str = Field(min_length=1, max_length=120)
     banco: Banco
     meta: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    compartilhada: bool = False
     fk_id_pessoa: UUID | None = None
 
 
@@ -310,6 +315,7 @@ class ReservaUpdate(BaseModel):
     nome: str | None = Field(default=None, min_length=1, max_length=120)
     banco: Banco | None = None
     meta: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    compartilhada: bool | None = None
     fk_id_pessoa: UUID | None = None
 
 
@@ -318,6 +324,7 @@ class ReservaOut(BaseModel):
     nome: str
     banco: Banco
     meta: Decimal | None = None
+    compartilhada: bool = False
     fk_id_pessoa: UUID
     pessoa_apelido: str
     total_guardado: Decimal

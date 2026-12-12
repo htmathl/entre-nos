@@ -34,6 +34,7 @@ interface FinanceiroDashboardProps {
 
 export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps) {
   const [mes, setMes] = useState<string>(currentMonthISO);
+  const [viewMode, setViewMode] = useState<string>(currentUserId);
   const [tab, setTab] = useState<TabId>("despesas");
 
   const [filterCategoria, setFilterCategoria] = useState("");
@@ -56,6 +57,10 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const activePessoaId = viewMode === "casal" ? null : viewMode;
+  const defaultPessoaId = activePessoaId ?? currentUserId;
+  const isCasalView = activePessoaId === null;
+
   const fetchSnapshot = useCallback(async () => {
     const [
       resumoData,
@@ -68,20 +73,20 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
       cartoesData,
       pessoasData,
     ] = await Promise.all([
-      financeiroApi.getResumo(mes),
+      financeiroApi.getResumo(mes, activePessoaId),
       financeiroApi.listDespesas({
         mes,
         categoria_id: filterCategoria ? Number(filterCategoria) : null,
         cartao_id: filterCartao ? Number(filterCartao) : null,
-        pessoa_id: filterPessoa || null,
+        pessoa_id: activePessoaId ?? (filterPessoa || null),
         q: filterBusca.trim() || undefined,
       }),
-      financeiroApi.listEntradas({ mes }),
-      financeiroApi.listSalarios(),
-      financeiroApi.listReservas(),
-      financeiroApi.listAportes({ mes }),
+      financeiroApi.listEntradas({ mes, pessoa_id: activePessoaId }),
+      financeiroApi.listSalarios(activePessoaId),
+      financeiroApi.listReservas(activePessoaId),
+      financeiroApi.listAportes({ mes, pessoa_id: activePessoaId }),
       financeiroApi.listCategorias(),
-      financeiroApi.listCartoes(),
+      financeiroApi.listCartoes(activePessoaId),
       financeiroApi.listPessoas(),
     ]);
 
@@ -96,7 +101,7 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
       cartoes: cartoesData,
       pessoas: pessoasData,
     };
-  }, [mes, filterCategoria, filterCartao, filterPessoa, filterBusca]);
+  }, [mes, activePessoaId, filterCategoria, filterCartao, filterPessoa, filterBusca]);
 
   const applySnapshot = useCallback(
     (data: Awaited<ReturnType<typeof fetchSnapshot>>) => {
@@ -183,10 +188,22 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
   );
 
   const saldoNum = resumo ? Number(resumo.saldo_brl) : 0;
+  const sortedPessoas = [...pessoas].sort((a, b) =>
+    a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : a.apelido.localeCompare(b.apelido)
+  );
+  const viewOptions: Array<{ id: string; label: string }> = [
+    ...(sortedPessoas.length > 0
+      ? sortedPessoas.map((p) => ({
+          id: p.id,
+          label: p.id === currentUserId ? `Meu (${p.apelido})` : p.apelido,
+        }))
+      : [{ id: currentUserId, label: "Meu" }]),
+    { id: "casal", label: "Casal (Tudo)" },
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho + seletor de mês */}
+      {/* Cabeçalho + seletor de mês + seletor de visão */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black text-[#fff8e7]">Financeiro</h1>
@@ -195,7 +212,35 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            className="inline-flex rounded-lg border-2 border-[#fff8e7]/35 bg-[#1f1f1f] p-0.5"
+            role="group"
+            aria-label="Selecionar visão financeira"
+          >
+            {viewOptions.map((opt) => {
+              const active = viewMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setViewMode(opt.id);
+                    setFilterPessoa("");
+                  }}
+                  className={`rounded-md px-3 py-1 text-xs font-extrabold transition-colors ${
+                    active
+                      ? "bg-[#9b59d0] text-[#fff8e7]"
+                      : "text-[#fff8e7]/70 hover:text-[#fff433]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
           <button
             type="button"
             className={NEO_BTN_GHOST}
@@ -224,6 +269,7 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
           >
             <RefreshCw className={`size-4 ${refreshing ? "animate-spin" : ""}`} />
           </button>
+          </div>
         </div>
       </div>
 
@@ -288,8 +334,8 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
       </div>
 
       {/* Breakdown rápido por categoria e pessoa */}
-      {resumo && (resumo.por_categoria.length > 0 || resumo.por_pessoa.length > 0) ? (
-        <div className="grid gap-3 md:grid-cols-2">
+      {resumo && (resumo.por_categoria.length > 0 || (isCasalView && resumo.por_pessoa.length > 0)) ? (
+        <div className={`grid gap-3 ${isCasalView ? "md:grid-cols-2" : ""}`}>
           <div className={NEO_CARD}>
             <p className="mb-2 text-xs font-bold uppercase text-[#fff8e7]/70">
               Por categoria
@@ -306,21 +352,23 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
             </div>
           </div>
 
-          <div className={NEO_CARD}>
-            <p className="mb-2 text-xs font-bold uppercase text-[#fff8e7]/70">
-              Por pessoa
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {resumo.por_pessoa.map((item) => (
-                <span
-                  key={item.label}
-                  className="rounded border border-[#fff433]/40 bg-[#1f1f1f] px-2.5 py-1 text-xs"
-                >
-                  <strong>{item.label}:</strong> {formatMoney(item.total_brl, "BRL")}
-                </span>
-              ))}
+          {isCasalView ? (
+            <div className={NEO_CARD}>
+              <p className="mb-2 text-xs font-bold uppercase text-[#fff8e7]/70">
+                Por pessoa
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {resumo.por_pessoa.map((item) => (
+                  <span
+                    key={item.label}
+                    className="rounded border border-[#fff433]/40 bg-[#1f1f1f] px-2.5 py-1 text-xs"
+                  >
+                    <strong>{item.label}:</strong> {formatMoney(item.total_brl, "BRL")}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -365,7 +413,8 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
           cartoes={cartoes}
           pessoas={pessoas}
           cotacoes={cotacoes}
-          currentUserId={currentUserId}
+          currentUserId={defaultPessoaId}
+          isCasalView={isCasalView}
           filterCategoria={filterCategoria}
           filterCartao={filterCartao}
           filterPessoa={filterPessoa}
@@ -383,7 +432,7 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
           entradas={entradas}
           salarios={salarios}
           pessoas={pessoas}
-          currentUserId={currentUserId}
+          currentUserId={defaultPessoaId}
           onChanged={() => loadData(true)}
           onError={setErrorMsg}
         />
@@ -393,7 +442,7 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
           reservas={reservas}
           aportes={aportes}
           pessoas={pessoas}
-          currentUserId={currentUserId}
+          currentUserId={defaultPessoaId}
           onChanged={() => loadData(true)}
           onError={setErrorMsg}
         />
@@ -401,6 +450,8 @@ export function FinanceiroDashboard({ currentUserId }: FinanceiroDashboardProps)
         <CadastrosTab
           categorias={categorias}
           cartoes={cartoes}
+          pessoas={pessoas}
+          defaultPessoaId={defaultPessoaId}
           onChanged={() => loadData(true)}
           onError={setErrorMsg}
         />

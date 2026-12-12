@@ -36,6 +36,7 @@ interface DespesasTabProps {
   pessoas: Pessoa[];
   cotacoes: Cotacao[];
   currentUserId: string;
+  isCasalView: boolean;
   filterCategoria: string;
   filterCartao: string;
   filterPessoa: string;
@@ -56,6 +57,7 @@ export function DespesasTab({
   pessoas,
   cotacoes,
   currentUserId,
+  isCasalView,
   filterCategoria,
   filterCartao,
   filterPessoa,
@@ -251,7 +253,7 @@ export function DespesasTab({
       {/* Barra de filtros + ação */}
       <div className={NEO_CARD}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <div className="grid flex-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`grid flex-1 gap-3 sm:grid-cols-2 ${isCasalView ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
             <div>
               <label className={NEO_LABEL} htmlFor="filtro-busca">
                 Buscar
@@ -303,24 +305,26 @@ export function DespesasTab({
                 ))}
               </select>
             </div>
-            <div>
-              <label className={NEO_LABEL} htmlFor="filtro-pessoa">
-                Pessoa
-              </label>
-              <select
-                id="filtro-pessoa"
-                className={NEO_SELECT}
-                value={filterPessoa}
-                onChange={(e) => onFilterPessoa(e.target.value)}
-              >
-                <option value="">Ambos</option>
-                {pessoas.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.apelido}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {isCasalView ? (
+              <div>
+                <label className={NEO_LABEL} htmlFor="filtro-pessoa">
+                  Pessoa
+                </label>
+                <select
+                  id="filtro-pessoa"
+                  className={NEO_SELECT}
+                  value={filterPessoa}
+                  onChange={(e) => onFilterPessoa(e.target.value)}
+                >
+                  <option value="">Ambos</option>
+                  {pessoas.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.apelido}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
           </div>
 
           <button
